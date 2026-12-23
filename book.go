@@ -182,6 +182,10 @@ func Rebuild(data []byte, opt Options) *Result {
 		return res
 	}
 
+	if trimmed := trimZeroPadding(data); len(trimmed) != len(data) {
+		data = trimmed
+		b.note("zero padding after the end of the archive removed")
+	}
 	entries, problems, isZip := checkZip(data)
 	if !isZip {
 		return quarantine("not a ZIP archive")
@@ -499,9 +503,13 @@ func Rebuild(data []byte, opt Options) *Result {
 		if it == nil {
 			continue
 		}
-		switch b.kept[it.Path] {
-		case "doc", "svg", "image":
+		_, present := b.files[it.Path]
+		switch k := b.kept[it.Path]; {
+		case k == "doc" || k == "svg" || k == "image":
 			spineKept++
+		case !present:
+			// Nothing to lose: no reading app could show this entry either.
+			b.event("fixed", it.Path, "listed in the reading order but missing from the book, entry removed", sevInfo)
 		default:
 			blocked = append(blocked, it.Path)
 			b.event("blocked", it.Path, "part of the reading order cannot be kept", sevMedium)

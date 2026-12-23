@@ -395,6 +395,25 @@ func TestUncleanableChapterLeavesBookUntouched(t *testing.T) {
 	}
 }
 
+func TestMissingSpineFileAndZeroPadding(t *testing.T) {
+	s := basicSpec("<p>x</p>")
+	s.items = append(s.items, manifestItem{"gone", "gone.xhtml", "application/xhtml+xml"})
+	s.spine = append(s.spine, "gone")
+	padded := append(s.build(t), 0, 0, 0)
+	r, files := mustClean(t, padded, Options{})
+	if !hasEvent(r, "fixed", "OEBPS/gone.xhtml", "missing from the book") {
+		t.Errorf("events: %v", r.Events)
+	}
+	if strings.Contains(files["OEBPS/content.opf"], "gone") {
+		t.Error("package file still lists the missing chapter")
+	}
+	if len(r.Notes) == 0 || !strings.Contains(strings.Join(r.Notes, ";"), "zero padding") {
+		t.Errorf("notes: %v", r.Notes)
+	}
+	// Padding that is not all zeros is still hidden data.
+	quarantined(t, append(s.build(t), 0, 1, 0), "after the end")
+}
+
 // ---- tampered archives ----
 
 func quarantined(t *testing.T, data []byte, want string) {

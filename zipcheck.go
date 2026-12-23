@@ -273,6 +273,32 @@ func checkZip(data []byte) (entries []zEntry, problems []string, isZip bool) {
 	return entries, dedupe(problems), true
 }
 
+// trimZeroPadding removes a short run of zero bytes after the end of the
+// archive. Some packaging tools leave such padding; zeros carry no payload.
+func trimZeroPadding(data []byte) []byte {
+	const maxPad = 4096
+	lo := len(data) - 22 - maxPad
+	if lo < 0 {
+		lo = 0
+	}
+	for i := len(data) - 22; i >= lo; i-- {
+		if binary.LittleEndian.Uint32(data[i:]) != 0x06054b50 {
+			continue
+		}
+		end := i + 22 + int(binary.LittleEndian.Uint16(data[i+20:]))
+		if end >= len(data) {
+			return data
+		}
+		for _, c := range data[end:] {
+			if c != 0 {
+				return data
+			}
+		}
+		return data[:end]
+	}
+	return data
+}
+
 func dedupe(in []string) []string {
 	seen := map[string]bool{}
 	var out []string
