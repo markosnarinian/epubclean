@@ -1,0 +1,4 @@
+epubclean
+*.epub
+*.orig
+.DS_Store
