@@ -15,7 +15,7 @@ class Epubclean < Formula
   test do
     assert_match version.to_s, shell_output("#{bin}/epubclean --version")
     (testpath/"notabook.epub").write "%PDF-1.4 not a book"
-    output = shell_output("#{bin}/epubclean --dry-run #{testpath}/notabook.epub", 2)
-    assert_match "not a book", output
+    output = shell_output("#{bin}/epubclean --dry-run #{testpath}/notabook.epub 2>&1", 3)
+    assert_match "is not an EPUB", output
   end
 end

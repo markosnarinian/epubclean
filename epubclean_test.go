@@ -755,7 +755,7 @@ func TestOtherFilesAreReportedAndNeverModified(t *testing.T) {
 	if code != exitAttention {
 		t.Fatalf("code %d\n%s", code, out)
 	}
-	for _, want := range []string{"not a book (PDF document)", "not a book (Windows executable)", "quarantined", "symbolic link, not followed"} {
+	for _, want := range []string{"not a book (PDF document)", "quarantined", "symbolic link, not followed", "3 files checked"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -767,6 +767,21 @@ func TestOtherFilesAreReportedAndNeverModified(t *testing.T) {
 	}
 	if sum(t, real) == realBefore {
 		t.Error("a book without the .epub extension was not cleaned")
+	}
+	// Files in a directory that are not EPUBs are passed over in silence.
+	if strings.Contains(out, "setup.exe") {
+		t.Errorf("an unrelated file was reported:\n%s", out)
+	}
+
+	// Named directly, an unsupported file is an error and nothing is done.
+	other := filepath.Join(t.TempDir(), "Good.epub")
+	write(t, other, basicSpec("<p>z</p>").build(t))
+	before := sum(t, other)
+	for _, bad := range []string{exe, pdf} {
+		code, out := c.run("-y", other, bad)
+		if code != exitFailure || !strings.Contains(out, "is not an EPUB") || sum(t, other) != before {
+			t.Errorf("%s: code %d\n%s", bad, code, out)
+		}
 	}
 }
 

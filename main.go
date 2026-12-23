@@ -18,7 +18,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "0.1.1"
+var version = "0.1.2"
 
 const usage = `usage: epubclean [options] <path>...
        epubclean --undo [run]
@@ -27,7 +27,8 @@ Checks EPUB books for risky content and rebuilds each one from the parts
 that are known to be safe. Originals are backed up under ~/.epubclean.
 
 Arguments:
-  <path>...            EPUB files and/or directories (searched recursively)
+  <path>...            EPUB files and/or directories (searched recursively
+                       for EPUBs; other files in them are ignored)
 
 Output:
   -o, --out <dir>      Write cleaned copies here and leave originals untouched
@@ -199,6 +200,7 @@ type item struct {
 	res     *Result
 	opt     Options
 	action  string // "", "clean", "move"
+	named   bool   // given on the command line, not found in a directory
 }
 
 func (a *app) printf(format string, args ...any) { fmt.Fprintf(a.out, format, args...) }
@@ -230,12 +232,12 @@ func (a *app) collect() ([]*item, []string, error) {
 	inside := func(p, dir string) bool {
 		return dir != "" && (p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)))
 	}
-	add := func(abs, display, rel string, info fs.FileInfo) {
+	add := func(abs, display, rel string, info fs.FileInfo, named bool) {
 		if seen[abs] {
 			return
 		}
 		seen[abs] = true
-		it := &item{path: abs, display: safeText(display), mode: info.Mode().Perm(), target: abs}
+		it := &item{path: abs, display: safeText(display), mode: info.Mode().Perm(), target: abs, named: named}
 		if outAbs != "" {
 			it.target = filepath.Join(outAbs, rel)
 		}
@@ -279,7 +281,7 @@ func (a *app) collect() ([]*item, []string, error) {
 						return nil
 					}
 					if fi, err := d.Info(); err == nil {
-						add(path, display, filepath.Join(root, rel), fi)
+						add(path, display, filepath.Join(root, rel), fi, false)
 					}
 				}
 				return nil
@@ -288,12 +290,73 @@ func (a *app) collect() ([]*item, []string, error) {
 				return nil, nil, err
 			}
 		case info.Mode().IsRegular():
-			add(abs, p, filepath.Base(abs), info)
+			add(abs, p, filepath.Base(abs), info, true)
 		default:
 			notes = append(notes, safeText(p)+": not a regular file")
 		}
 	}
 	return items, notes, nil
+}
+
+// looksLikeEPUB reports whether a file is an EPUB by its content, or is at
+// least a ZIP archive that calls itself one. what names the content if not.
+func looksLikeEPUB(path string) (ok bool, what string) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, "cannot be read"
+	}
+	if info.Size() > maxArchiveOnDisk {
+		return false, "larger than any book this tool handles"
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, "cannot be read"
+	}
+	entries, _, isZip := checkZip(data)
+	named := strings.EqualFold(filepath.Ext(path), ".epub")
+	for _, e := range entries {
+		if e.Name == "mimetype" || e.Name == "META-INF/container.xml" {
+			named = true
+		}
+	}
+	if isZip && named {
+		return true, ""
+	}
+	return false, describeLoose(data)
+}
+
+// selectInputs keeps the files the tool supports. Inside a directory,
+// anything that is not an EPUB is passed over without comment, except a
+// file that claims to be one by its name. A file named on the command line
+// must be an EPUB; otherwise it is returned in refused.
+func selectInputs(items []*item) (kept []*item, refused []string) {
+	for _, it := range items {
+		switch {
+		case it.named:
+			if ok, what := looksLikeEPUB(it.path); !ok {
+				refused = append(refused, fmt.Sprintf("%s is not an EPUB (%s)", it.display, what))
+				continue
+			}
+		case strings.EqualFold(filepath.Ext(it.path), ".epub"):
+		default:
+			// Cheap look first, so large unrelated files are not read whole.
+			var head [4]byte
+			f, err := os.Open(it.path)
+			if err != nil {
+				continue
+			}
+			_, err = io.ReadFull(f, head[:])
+			f.Close()
+			if err != nil || string(head[:]) != "PK\x03\x04" {
+				continue
+			}
+			if ok, _ := looksLikeEPUB(it.path); !ok {
+				continue
+			}
+		}
+		kept = append(kept, it)
+	}
+	return kept, refused
 }
 
 // examine reads one file and decides what it is and what to do with it.
@@ -472,6 +535,14 @@ func (a *app) clean() int {
 	items, notes, err := a.collect()
 	if err != nil {
 		fmt.Fprintf(a.err, "epubclean: %v\n", err)
+		return exitFailure
+	}
+	items, refused := selectInputs(items)
+	if len(refused) > 0 {
+		for _, r := range refused {
+			fmt.Fprintf(a.err, "epubclean: %s\n", r)
+		}
+		fmt.Fprintln(a.err, "epubclean: only EPUB files are supported; nothing was done")
 		return exitFailure
 	}
 	if a.cfg.out != "" {

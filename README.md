@@ -29,7 +29,8 @@ usage: epubclean [options] <path>...
        epubclean --undo [run]
 
 Arguments:
-  <path>...            EPUB files and/or directories (searched recursively)
+  <path>...            EPUB files and/or directories (searched recursively
+                       for EPUBs; other files in them are ignored)
 
 Output:
   -o, --out <dir>      Write cleaned copies here and leave originals untouched
@@ -84,7 +85,9 @@ Author/Other.epub                                  left untouched
 | already cleaned | An earlier run produced this exact file; skipped. |
 | left untouched | A readable chapter could not be kept, or verification failed. The file is not modified. |
 | quarantined | The archive shows signs of tampering or is encrypted. The file is not modified. |
-| not a book | Something else, identified by its content. The file is not modified. |
+| not a book | A file named `.epub` that is something else, identified by its content. The file is not modified. |
+
+Only EPUB is supported. Inside a directory, files that are not EPUBs are ignored. A file named directly on the command line must be an EPUB; if one is not, the tool stops with an error before doing anything.
 
 Exit codes: `0` nothing to remove, `1` content was removed, `2` at least one file needs your attention, `3` the tool failed.
 
