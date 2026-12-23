@@ -1,8 +1,8 @@
 class Epubclean < Formula
   desc "Check EPUB books for risky content and rebuild them from safe parts"
   homepage "https://github.com/markosnarinian/epubclean"
-  url "https://github.com/markosnarinian/epubclean/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "1b230688f0ac7c91b9c9d59ff3c6b20677f7394cbd0a6c7046bb4b63d332e65e"
+  url "https://github.com/markosnarinian/epubclean/archive/refs/tags/v0.1.1.tar.gz"
+  sha256 "1b31b1c6634936f719f84e0ff3dfcac2230d8c637266c44769a21656201d4211"
   license "MIT"
   head "https://github.com/markosnarinian/epubclean.git", branch: "main"
 
